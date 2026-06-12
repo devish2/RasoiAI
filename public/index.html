@@ -1,0 +1,1587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RasoiAI — Voice Copilot for Tiffin Services</title>
+  
+  <!-- Tailwind CSS Play CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts: Plus Jakarta Sans (Headings), Be Vietnam Pro (Body/Labels) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@600;700;800&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#8f4e00',
+            'primary-container': '#ff9933',
+            'on-primary': '#ffffff',
+            'on-primary-container': '#693800',
+            secondary: '#126e0c',
+            'secondary-container': '#9bf585',
+            'on-secondary-container': '#197211',
+            tertiary: '#934b19',
+            'tertiary-container': '#f79b62',
+            background: '#fff8ef',
+            surface: '#fff8ef',
+            'surface-container': '#f5edde',
+            'surface-container-high': '#efe7d9',
+            'surface-container-highest': '#e9e2d3',
+            'on-surface': '#1e1b13',
+            'on-surface-variant': '#554336',
+            outline: '#887364',
+            'outline-variant': '#dbc2b0',
+            error: '#ba1a1a'
+          },
+          fontFamily: {
+            sans: ['"Be Vietnam Pro"', 'sans-serif'],
+            headings: ['"Plus Jakarta Sans"', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Material Symbols Configuration */
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      display: inline-block;
+      vertical-align: middle;
+    }
+    
+    /* Typography Classes matching spec */
+    .font-headline-lg {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+    .font-headline-md {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 24px;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+    .font-body-lg {
+      font-family: 'Be Vietnam Pro', sans-serif;
+      font-size: 20px;
+      font-weight: 500;
+      line-height: 1.4;
+    }
+    .font-body-md {
+      font-family: 'Be Vietnam Pro', sans-serif;
+      font-size: 18px;
+      font-weight: 400;
+      line-height: 1.45;
+    }
+    .font-label-lg {
+      font-family: 'Be Vietnam Pro', sans-serif;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      line-height: 1.5;
+    }
+    .font-price-display {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 32px;
+      font-weight: 800;
+    }
+
+    /* Screen Transitions */
+    .fade-in {
+      animation: fadeIn 0.3s ease-out forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Custom scroll bar hides for tags and lists */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Custom Pulsing effect for record button */
+    .pulse-ring {
+      position: relative;
+    }
+    .pulse-ring::before {
+      content: '';
+      position: absolute;
+      top: -12px;
+      left: -12px;
+      right: -12px;
+      bottom: -12px;
+      background: rgba(255, 153, 51, 0.4);
+      border-radius: 50%;
+      animation: pulse 1.8s infinite;
+      z-index: 0;
+    }
+    @keyframes pulse {
+      0% { transform: scale(0.95); opacity: 0.9; }
+      70% { transform: scale(1.25); opacity: 0; }
+      100% { transform: scale(0.95); opacity: 0; }
+    }
+  </style>
+</head>
+<body class="bg-[#1e1b13]/5 min-h-screen text-on-surface font-sans">
+
+  <!-- Mobile Container Wrapper: 430px centered -->
+  <div class="max-w-[430px] mx-auto min-h-screen bg-background flex flex-col relative shadow-2xl border-x border-outline/10">
+    
+    <!-- App Main Screen Content Mount Area -->
+    <main id="app" class="flex-grow flex flex-col w-full pb-24 overflow-x-hidden"></main>
+
+    <!-- Global Loading Spinner Overlay -->
+    <div id="global-loader" class="hidden fixed inset-0 bg-black/60 z-[100] flex flex-col items-center justify-center text-white">
+      <div class="animate-spin rounded-full h-12 w-12 border-4 border-primary-container border-t-transparent mb-4"></div>
+      <p class="font-label-lg font-bold tracking-wide" id="loader-message">Processing...</p>
+    </div>
+
+  </div>
+
+  <!-- Client-Side Routing and Logic -->
+  <script>
+    // Global Application State
+    const state = {
+      currentView: 'home', // home | menu-preview | capture-photo | recipes | orders | published | profile
+      vendorName: 'Asha Didi',
+      recordingState: 'idle', // idle | recording | processing
+      currentMenuData: null,
+      capturedPhoto: null,
+      capturedPhotoBlob: null,
+      activeTab: 'Pending', // Pending | Preparing | Delivered
+      recipeSearchQuery: '',
+      recipeFilter: 'All Recipes',
+      menus: [],
+      orders: [],
+      micPermissionDenied: false,
+      textInputFallbackActive: false,
+      cameraStreaming: false,
+      cameraStream: null
+    };
+
+    // Recipe Library Pre-populated Database
+    const recipesDb = [
+      {
+        id: 'rec-1',
+        dish_name_english: 'Kadhai Paneer',
+        dish_name_hindi: 'कढ़ाई पनीर',
+        cook_time: '25 mins',
+        category: 'veg',
+        description: 'Homestyle fresh cottage cheese cooked in flavorful gravy with bell peppers and whole spices.',
+        description_hindi: 'शिमला मिर्च और पारंपरिक मसालों के साथ पकाया गया स्वादिष्ट घर जैसा पनीर।',
+        suggested_price_inr: 120,
+        price_reasoning: 'Optimal pricing for local tiffin service vendors.',
+        predicted_demand: 35,
+        demand_reasoning: 'Consistent high popularity among daily regular subscribers.',
+        tags: ['Lunch', 'Main Course', 'North Indian', 'Paneer'],
+        image: 'https://images.unsplash.com/photo-1631452180519-c014fe946bc7?auto=format&fit=crop&w=300&q=80'
+      },
+      {
+        id: 'rec-2',
+        dish_name_english: 'Aloo Paratha',
+        dish_name_hindi: 'आलू पराठा',
+        cook_time: '15 mins',
+        category: 'veg',
+        description: 'Tender wheat flatbread stuffed with spiced mashed potatoes, roasted with pure ghee.',
+        description_hindi: 'मसालेदार उबले आलू की स्टफिंग के साथ तवे पर सेका हुआ गरमा-गरम होमस्टाइल आलू पराठा।',
+        suggested_price_inr: 60,
+        price_reasoning: 'Highly competitive and affordable breakfast pricing.',
+        predicted_demand: 45,
+        demand_reasoning: 'Favorite breakfast option for students and working professionals.',
+        tags: ['Breakfast', 'North Indian', 'Quick Bite'],
+        image: 'https://images.unsplash.com/photo-1601050690597-df056fb4ce78?auto=format&fit=crop&w=300&q=80'
+      },
+      {
+        id: 'rec-3',
+        dish_name_english: 'Chicken Biryani',
+        dish_name_hindi: 'चिकन बिरयानी',
+        cook_time: '45 mins',
+        category: 'non-veg',
+        description: 'Rich, fragrant basmati rice layered with juicy marinated chicken cooked on slow dum.',
+        description_hindi: 'खुशबूदार बासमती चावल और मसालों के साथ दम स्टाइल में पकाई गई स्वादिष्ट चिकन बिरयानी।',
+        suggested_price_inr: 150,
+        price_reasoning: 'Standard tier-2 market rate for premium meat items.',
+        predicted_demand: 25,
+        demand_reasoning: 'High demand anticipated on Fridays and weekends.',
+        tags: ['Lunch', 'Dinner', 'Non-Veg', 'Biryani'],
+        image: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=300&q=80'
+      },
+      {
+        id: 'rec-4',
+        dish_name_english: 'Dal Makhani',
+        dish_name_hindi: 'दाल मखनी',
+        cook_time: '30 mins',
+        category: 'veg',
+        description: 'Creamy slow-cooked black lentils with homestyle butter and traditional Punjabi spices.',
+        description_hindi: 'मक्खन और क्रीम के साथ धीमी आंच पर पकी हुई लाजवाब पंजाबी दाल मखनी।',
+        suggested_price_inr: 100,
+        price_reasoning: 'Popular regular dish priced for tiffin packages.',
+        predicted_demand: 30,
+        demand_reasoning: 'Top choice for daily office subscribers.',
+        tags: ['Lunch', 'Dinner', 'Main Course', 'Veg'],
+        image: 'https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=300&q=80'
+      },
+      {
+        id: 'rec-5',
+        dish_name_english: 'Masala Dosa',
+        dish_name_hindi: 'मसाला डोसा',
+        cook_time: '20 mins',
+        category: 'veg',
+        description: 'Crispy rice crepe stuffed with golden spiced potato bhaji, served with fresh coconut chutney.',
+        description_hindi: 'आलू भाजी से भरा कुरकुरा डोसा, नारियल की चटनी और सांभर के साथ परोसा गया।',
+        suggested_price_inr: 80,
+        price_reasoning: 'Standard local South Indian breakfast tier.',
+        predicted_demand: 28,
+        demand_reasoning: 'Preferred choice for light breakfast and evening dinner.',
+        tags: ['Breakfast', 'South Indian', 'Veg'],
+        image: 'https://images.unsplash.com/photo-1668236543090-82eba5ee5976?auto=format&fit=crop&w=300&q=80'
+      },
+      {
+        id: 'rec-6',
+        dish_name_english: 'Chole Bhature',
+        dish_name_hindi: 'छोले भटूरे',
+        cook_time: '35 mins',
+        category: 'veg',
+        description: 'Spicy, tangy chickpea curry served with two puffy golden fried sourdough breads.',
+        description_hindi: 'चटपटे पिंडी छोले और गरमा-गरम फूले हुए भटूरे, प्याज और अचार के साथ।',
+        suggested_price_inr: 90,
+        price_reasoning: 'Excellent value option for heavy lunch menus.',
+        predicted_demand: 40,
+        demand_reasoning: 'Sundays and holidays generate massive demand spikes.',
+        tags: ['Lunch', 'Breakfast', 'North Indian'],
+        image: 'https://images.unsplash.com/photo-1626132647523-66f5bf380027?auto=format&fit=crop&w=300&q=80'
+      }
+    ];
+
+    // Initialize Application
+    window.addEventListener('DOMContentLoaded', async () => {
+      // Sync routes
+      const hash = window.location.hash.substring(2) || 'home';
+      state.currentView = hash;
+
+      // Listen for hash routing
+      window.addEventListener('hashchange', () => {
+        const h = window.location.hash.substring(2) || 'home';
+        stopCamera(); // Stop camera streaming if leaving capture screen
+        state.currentView = h;
+        render();
+      });
+
+      // Load recent menus and orders from server
+      await fetchMenus();
+      await fetchOrders();
+
+      render();
+    });
+
+    // API Helpers
+    async function fetchMenus() {
+      try {
+        const response = await fetch('/api/menus');
+        state.menus = await response.json();
+      } catch (err) {
+        console.error("Failed to load menus from server:", err);
+      }
+    }
+
+    async function fetchOrders() {
+      try {
+        const response = await fetch('/api/orders');
+        state.orders = await response.json();
+      } catch (err) {
+        console.error("Failed to load orders from server:", err);
+      }
+    }
+
+    function showLoader(message = "Processing...") {
+      document.getElementById('loader-message').innerText = message;
+      document.getElementById('global-loader').classList.remove('hidden');
+    }
+
+    function hideLoader() {
+      document.getElementById('global-loader').classList.add('hidden');
+    }
+
+    // Audio Recorder Setup
+    let mediaRecorder = null;
+    let audioChunks = [];
+
+    async function toggleVoiceRecording() {
+      if (state.recordingState === 'idle') {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          mediaRecorder = new MediaRecorder(stream);
+          audioChunks = [];
+
+          mediaRecorder.ondataavailable = (e) => {
+            if (e.data.size > 0) {
+              audioChunks.push(e.data);
+            }
+          };
+
+          mediaRecorder.onstop = async () => {
+            state.recordingState = 'processing';
+            render();
+            showLoader("Voice menu parsing. Please wait...");
+            
+            const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+            const formData = new FormData();
+            formData.append('audio', audioBlob, 'recording.webm');
+            
+            try {
+              const res = await fetch('/api/menu/voice', {
+                method: 'POST',
+                body: formData
+              });
+              const json = await res.json();
+              
+              state.currentMenuData = json;
+              state.capturedPhoto = null; // No photo yet
+              state.recordingState = 'idle';
+              hideLoader();
+              window.location.hash = '#/menu-preview';
+            } catch (err) {
+              console.error("Voice translation endpoint error:", err);
+              hideLoader();
+              alert("Error parsing audio. Showing fallback template.");
+              // Fallback default
+              state.currentMenuData = {
+                dish_name_hindi: "कढ़ाई पनीर",
+                dish_name_english: "Kadhai Paneer",
+                description: "Homestyle delicious cottage cheese cooked in thick spiced tomato gravy.",
+                description_hindi: "स्वादिष्ट और मलाईदार पनीर की सब्जी घर के मसालों के साथ पकी हुई।",
+                category: "veg",
+                suggested_price_inr: 120,
+                price_reasoning: "Standard rate for tiffin vendors.",
+                quantity_planned: 40,
+                predicted_demand: 35,
+                demand_reasoning: "Regular order count on Friday.",
+                tags: ["lunch", "north-indian"]
+              };
+              state.recordingState = 'idle';
+              window.location.hash = '#/menu-preview';
+            }
+          };
+
+          mediaRecorder.start();
+          state.recordingState = 'recording';
+          state.textInputFallbackActive = false;
+          render();
+
+        } catch (err) {
+          console.warn("Microphone access denied or error:", err);
+          state.micPermissionDenied = true;
+          state.textInputFallbackActive = true;
+          render();
+        }
+      } else if (state.recordingState === 'recording') {
+        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+          mediaRecorder.stop();
+        }
+      }
+    }
+
+    async function submitTextFallback() {
+      const textVal = document.getElementById('text-fallback-input').value.trim();
+      if (!textVal) return;
+
+      state.recordingState = 'processing';
+      render();
+      showLoader("Parsing your menu using Gemini AI...");
+
+      const formData = new FormData();
+      formData.append('fallback_text', textVal);
+
+      try {
+        const res = await fetch('/api/menu/voice', {
+          method: 'POST',
+          body: formData
+        });
+        const json = await res.json();
+        
+        state.currentMenuData = json;
+        state.capturedPhoto = null;
+        state.recordingState = 'idle';
+        hideLoader();
+        window.location.hash = '#/menu-preview';
+      } catch (err) {
+        console.error("Text fallback submission failed:", err);
+        hideLoader();
+        state.recordingState = 'idle';
+        alert("Server failed to parse the text. Try again.");
+      }
+    }
+
+    // Camera APIs
+    async function startCamera() {
+      const videoElement = document.getElementById('camera-viewfinder');
+      if (!videoElement) return;
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        });
+        state.cameraStream = stream;
+        videoElement.srcObject = stream;
+        videoElement.play();
+        state.cameraStreaming = true;
+      } catch (err) {
+        console.error("Camera access failed:", err);
+        state.cameraStreaming = false;
+        // Show file input fallback block
+        document.getElementById('camera-stream-wrapper').classList.add('hidden');
+        document.getElementById('gallery-fallback-wrapper').classList.remove('hidden');
+      }
+    }
+
+    function stopCamera() {
+      if (state.cameraStream) {
+        state.cameraStream.getTracks().forEach(track => track.stop());
+        state.cameraStream = null;
+      }
+      state.cameraStreaming = false;
+    }
+
+    function capturePhoto() {
+      const video = document.getElementById('camera-viewfinder');
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      
+      const ctx = canvas.getContext('2d');
+      // Flip canvas if using user camera, but environment is default
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      
+      canvas.toBlob(blob => {
+        state.capturedPhotoBlob = blob;
+        state.capturedPhoto = URL.createObjectURL(blob);
+        stopCamera();
+        
+        // Show Captured Preview UI
+        document.getElementById('camera-stream-wrapper').classList.add('hidden');
+        document.getElementById('photo-confirm-wrapper').classList.remove('hidden');
+        document.getElementById('photo-preview-img').src = state.capturedPhoto;
+      }, 'image/jpeg', 0.85);
+    }
+
+    function retryPhoto() {
+      state.capturedPhoto = null;
+      state.capturedPhotoBlob = null;
+      
+      document.getElementById('photo-confirm-wrapper').classList.add('hidden');
+      document.getElementById('camera-stream-wrapper').classList.remove('hidden');
+      startCamera();
+    }
+
+    async function handleGalleryUpload(input) {
+      if (input.files && input.files[0]) {
+        const file = input.files[0];
+        state.capturedPhotoBlob = file;
+        state.capturedPhoto = URL.createObjectURL(file);
+        
+        document.getElementById('camera-stream-wrapper').classList.add('hidden');
+        document.getElementById('gallery-fallback-wrapper').classList.add('hidden');
+        document.getElementById('photo-confirm-wrapper').classList.remove('hidden');
+        document.getElementById('photo-preview-img').src = state.capturedPhoto;
+      }
+    }
+
+    async function useCapturedPhoto() {
+      if (!state.capturedPhotoBlob) return;
+
+      showLoader("Analyzing food photo using Gemini AI...");
+      const formData = new FormData();
+      formData.append('image', state.capturedPhotoBlob, 'photo.jpg');
+
+      try {
+        const res = await fetch('/api/menu/photo', {
+          method: 'POST',
+          body: formData
+        });
+        const json = await res.json();
+        state.currentMenuData = json;
+        hideLoader();
+        window.location.hash = '#/menu-preview';
+      } catch (err) {
+        console.error("Failed to parse photo:", err);
+        hideLoader();
+        alert("Failed to analyze photo. Showing menu card preview with placeholders.");
+        // Fallback
+        state.currentMenuData = {
+          dish_name_hindi: "आलू पराठा",
+          dish_name_english: "Aloo Paratha",
+          description: "Stuffed spiced wheat flatbread cooked with pure butter.",
+          description_hindi: "मक्खन के साथ परोसा गया स्वादिष्ट आलू पराठा।",
+          category: "veg",
+          suggested_price_inr: 60,
+          price_reasoning: "Standard rating for breakfast items.",
+          quantity_planned: 30,
+          predicted_demand: 35,
+          demand_reasoning: "Highly trending comfort breakfast today.",
+          tags: ["breakfast", "north-indian"]
+        };
+        window.location.hash = '#/menu-preview';
+      }
+    }
+
+    // Publish menu
+    async function publishCurrentMenu() {
+      if (!state.currentMenuData) return;
+
+      showLoader("Publishing menu to MealOBox...");
+      
+      const payload = {
+        dish_name_hindi: state.currentMenuData.dish_name_hindi,
+        dish_name_english: state.currentMenuData.dish_name_english,
+        description: state.currentMenuData.description,
+        description_hindi: state.currentMenuData.description_hindi,
+        category: state.currentMenuData.category,
+        suggested_price_inr: state.currentMenuData.suggested_price_inr,
+        price_reasoning: state.currentMenuData.price_reasoning,
+        quantity_planned: state.currentMenuData.quantity_planned,
+        predicted_demand: state.currentMenuData.predicted_demand,
+        demand_reasoning: state.currentMenuData.demand_reasoning,
+        tags: state.currentMenuData.tags,
+        image: state.capturedPhoto || recipesDb.find(r => r.dish_name_english.toLowerCase() === state.currentMenuData.dish_name_english.toLowerCase())?.image || "https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=600&q=80"
+      };
+
+      try {
+        const res = await fetch('/api/menus', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        
+        const responseData = await res.json();
+        // Update local list
+        state.menus.unshift(responseData);
+        
+        hideLoader();
+        window.location.hash = '#/published';
+      } catch (err) {
+        console.error("Failed to publish menu:", err);
+        hideLoader();
+        alert("Publish failed. Please try again.");
+      }
+    }
+
+    // Mark Order ready
+    async function markOrderReady(orderId) {
+      showLoader("Updating order status...");
+      try {
+        const res = await fetch(`/api/orders/${orderId}/ready`, { method: 'POST' });
+        const updatedOrder = await res.json();
+        
+        // Update local state
+        const idx = state.orders.findIndex(o => o.id === orderId);
+        if (idx !== -1) {
+          state.orders[idx] = updatedOrder;
+        }
+        
+        hideLoader();
+        render();
+      } catch (err) {
+        console.error("Failed to update order:", err);
+        hideLoader();
+      }
+    }
+
+    // Router Render Function
+    function render() {
+      const appDiv = document.getElementById('app');
+      appDiv.innerHTML = ''; // Clear previous
+
+      let contentHtml = '';
+
+      switch (state.currentView) {
+        case 'home':
+          contentHtml = renderHomeScreen();
+          break;
+        case 'menu-preview':
+          contentHtml = renderMenuPreviewScreen();
+          break;
+        case 'capture-photo':
+          contentHtml = renderCapturePhotoScreen();
+          // Delay starting camera so elements load in DOM
+          setTimeout(startCamera, 100);
+          break;
+        case 'recipes':
+          contentHtml = renderRecipesScreen();
+          break;
+        case 'orders':
+          contentHtml = renderOrdersScreen();
+          break;
+        case 'published':
+          contentHtml = renderPublishedScreen();
+          break;
+        case 'profile':
+          contentHtml = renderProfileScreen();
+          break;
+        default:
+          contentHtml = renderHomeScreen();
+      }
+
+      appDiv.innerHTML = `
+        <div class="fade-in flex flex-col w-full min-h-screen">
+          ${contentHtml}
+          ${renderBottomNav()}
+        </div>
+      `;
+    }
+
+    // SCREEN 1 - HOME / VOICE COMMAND
+    function renderHomeScreen() {
+      // Build Recent Menus Scrollable Row
+      let recentMenusHtml = '';
+      if (state.menus.length === 0) {
+        recentMenusHtml = `
+          <div class="p-6 text-center text-on-surface-variant/60 font-body-md border border-dashed border-outline/30 rounded-xl bg-white">
+            Koi published menu nahi hai.<br>
+            <span class="text-xs">No menus published yet.</span>
+          </div>
+        `;
+      } else {
+        recentMenusHtml = `
+          <div class="flex gap-4 overflow-x-auto pb-4 pt-1 px-1 no-scrollbar">
+            ${state.menus.map(menu => `
+              <div class="flex-shrink-0 w-[240px] bg-white rounded-2xl shadow-[0_4px_12px_rgba(0,0,0,0.05)] border-l-4 border-primary-container overflow-hidden border border-outline/10 flex flex-col justify-between">
+                <div>
+                  <div class="h-28 w-full bg-surface-container relative">
+                    <img src="${menu.image}" alt="${menu.dish_name_english}" class="w-full h-full object-cover">
+                    <span class="absolute top-2 left-2 bg-secondary text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
+                      PUBLISHED
+                    </span>
+                  </div>
+                  <div class="p-3">
+                    <div class="flex items-center justify-between">
+                      <h4 class="font-bold text-base text-on-surface truncate pr-1">${menu.dish_name_english}</h4>
+                      <span class="material-symbols-outlined text-amber-500 text-lg">star</span>
+                    </div>
+                    <p class="text-xs text-on-surface-variant/80 font-medium truncate">${menu.dish_name_hindi}</p>
+                    
+                    <div class="flex items-center justify-between mt-2.5">
+                      <span class="bg-surface-container-high text-primary font-bold text-xs px-2 py-1 rounded-md">
+                        ₹${menu.suggested_price_inr}
+                      </span>
+                      <span class="text-[11px] text-on-surface-variant flex items-center font-medium">
+                        <span class="material-symbols-outlined text-sm mr-1">trending_up</span>
+                        ~${menu.predicted_demand} expected
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div class="px-3 pb-3 pt-2 border-t border-outline/5 flex items-center justify-between text-[10px] text-on-surface-variant/60 font-medium">
+                  <span class="flex items-center">
+                    <span class="material-symbols-outlined text-xs mr-0.5">calendar_month</span>
+                    ${new Date(menu.timestamp).toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}
+                  </span>
+                  <span>${menu.delivery_time}</span>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+
+      // Check mic status
+      const micBtnClass = state.recordingState === 'recording' 
+        ? 'w-24 h-24 bg-red-500 text-white rounded-full flex items-center justify-center shadow-lg transition-transform scale-105 relative pulse-ring' 
+        : 'w-24 h-24 bg-primary-container text-on-primary-container rounded-full flex items-center justify-center shadow-[0_8px_24px_rgba(255,153,51,0.3)] hover:scale-105 transition-all duration-300 relative';
+
+      const statusHindi = state.recordingState === 'recording' ? 'Sun raha hoon...' 
+        : state.recordingState === 'processing' ? 'Menu bana raha hoon...' 
+        : 'Boliye, aaj kya bana rahe hain?';
+
+      const statusEnglish = state.recordingState === 'recording' ? 'Listening to your kitchen...' 
+        : state.recordingState === 'processing' ? 'Creating your AI menu...' 
+        : "Tell me what's cooking in your kitchen today.";
+
+      // Text input fallback html
+      const textFallbackHtml = state.textInputFallbackActive ? `
+        <div class="w-full bg-white p-4 rounded-xl border border-outline/20 mt-4 shadow-sm">
+          <label class="block text-xs font-bold text-primary uppercase mb-1">
+            Type karo: aaj kya bana rahe hain?
+          </label>
+          <div class="relative flex items-center">
+            <input type="text" id="text-fallback-input" placeholder="e.g. Aaj maine kadhai paneer banaya, 40 plate" 
+              class="w-full h-12 pr-12 pl-4 border border-outline/20 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-container font-body-md text-sm text-on-surface">
+            <button onclick="submitTextFallback()" class="absolute right-2 text-primary hover:text-primary-container p-2">
+              <span class="material-symbols-outlined text-2xl">send</span>
+            </button>
+          </div>
+        </div>
+      ` : `
+        <button onclick="toggleFallbackInput()" class="text-xs text-primary font-bold hover:underline flex items-center justify-center gap-1 mt-4">
+          <span class="material-symbols-outlined text-sm">keyboard</span>
+          Type Karke Likhein / Type Menu Instead
+        </button>
+      `;
+
+      return `
+        <!-- Sticky Header -->
+        <header class="sticky top-0 left-0 right-0 z-40 bg-surface/90 backdrop-blur-md border-b border-outline/10 h-16 flex items-center justify-between px-5">
+          <div class="flex items-center gap-3">
+            <button class="w-10 h-10 flex items-center justify-center text-on-surface">
+              <span class="material-symbols-outlined text-2xl">menu</span>
+            </button>
+            <span class="font-headline-md text-primary font-extrabold tracking-tight">RasoiAI</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="material-symbols-outlined text-on-surface-variant text-2xl cursor-pointer">help</span>
+            <div class="w-9 h-9 rounded-full overflow-hidden border border-primary/20">
+              <img src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=100&q=80" alt="Vendor Avatar" class="w-full h-full object-cover">
+            </div>
+          </div>
+        </header>
+
+        <!-- Main Content -->
+        <div class="px-5 pt-6 flex flex-col gap-6 flex-grow">
+          
+          <!-- Hero Section -->
+          <div>
+            <h1 class="font-headline-lg text-on-surface mb-1">Namaste, ${state.vendorName}!</h1>
+            <p class="font-body-md text-on-surface-variant">Aaj kya banana hai? <span class="text-xs text-on-surface-variant/60 block font-normal">What are you cooking today?</span></p>
+          </div>
+
+          <!-- Central Mic Button area -->
+          <div class="flex flex-col items-center justify-center py-8 bg-surface-container rounded-3xl border border-outline/5 relative overflow-hidden">
+            <button onclick="toggleVoiceRecording()" class="${micBtnClass}">
+              <span class="material-symbols-outlined text-4xl select-none z-10">${state.recordingState === 'recording' ? 'graphic_eq' : 'mic'}</span>
+            </button>
+            
+            <div class="mt-5 text-center px-4">
+              <h3 class="font-body-lg text-on-surface font-bold">${statusHindi}</h3>
+              <p class="text-xs text-on-surface-variant/80 mt-1">${statusEnglish}</p>
+            </div>
+
+            <!-- Listening status dot -->
+            <div class="flex items-center justify-center gap-1.5 mt-4 text-[11px] font-bold text-secondary">
+              <span class="h-2 w-2 rounded-full bg-secondary ${state.recordingState === 'recording' ? 'animate-ping' : ''}"></span>
+              AI Listening Mode Ready
+            </div>
+
+            <div class="w-11/12 flex flex-col items-center">
+              ${textFallbackHtml}
+            </div>
+          </div>
+
+          <!-- Secondary Flow Button -->
+          <div class="flex flex-col items-center">
+            <span class="text-xs font-bold text-on-surface-variant/50 uppercase tracking-widest mb-3">YA / OR</span>
+            <button onclick="window.location.hash='#/capture-photo'" class="w-full h-[60px] border border-primary rounded-xl flex items-center justify-center gap-2 text-primary font-headline-md text-base hover:bg-primary/5 transition-colors">
+              <span class="material-symbols-outlined text-xl">photo_camera</span>
+              Khane ki Photo Lijiye / Take Food Photo
+            </button>
+          </div>
+
+          <!-- Recent Menu List -->
+          <div class="flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <h2 class="font-headline-md text-lg text-on-surface">Recent Menus <span class="text-xs text-on-surface-variant/70 block font-normal">Aapke haal hi ke menu cards</span></h2>
+              <button onclick="window.location.hash='#/recipes'" class="text-xs text-primary font-bold hover:underline">See All</button>
+            </div>
+            ${recentMenusHtml}
+          </div>
+
+          <!-- Promo banners / cards -->
+          <div class="bg-[#ffe8d1] p-5 rounded-2xl border border-primary/10 flex items-start gap-4">
+            <span class="material-symbols-outlined text-primary text-3xl">auto_awesome</span>
+            <div>
+              <h4 class="font-bold text-base text-on-primary-container font-headings">AI Masterchef</h4>
+              <p class="text-xs text-on-primary-container/85 mt-1 font-medium">Convert your voice to digital menus and recipes instantly, custom-suited for tier-2 markets.</p>
+            </div>
+          </div>
+
+          <!-- Trending & Community Grid -->
+          <div class="grid grid-cols-2 gap-4 pb-8">
+            <div class="bg-[#ffdcc2] p-4 rounded-2xl flex flex-col justify-between h-28 cursor-pointer hover:opacity-90" onclick="window.location.hash='#/recipes'">
+              <span class="material-symbols-outlined text-primary text-2xl">trending_up</span>
+              <span class="font-bold text-sm text-on-primary-container font-headings leading-tight">Trending Dishes <span class="text-[10px] block font-normal opacity-70">Aaj kya bik raha hai</span></span>
+            </div>
+            <div class="bg-[#d2f3c7] p-4 rounded-2xl flex flex-col justify-between h-28 cursor-pointer hover:opacity-90" onclick="window.location.hash='#/orders'">
+              <span class="material-symbols-outlined text-secondary text-2xl">groups</span>
+              <span class="font-bold text-sm text-on-secondary-container font-headings leading-tight">Community <span class="text-[10px] block font-normal opacity-70">Humare sathi vendors</span></span>
+            </div>
+          </div>
+
+        </div>
+      `;
+    }
+
+    function toggleFallbackInput() {
+      state.textInputFallbackActive = !state.textInputFallbackActive;
+      render();
+    }
+
+    // SCREEN 2 - MENU PREVIEW & PUBLISH
+    function renderMenuPreviewScreen() {
+      if (!state.currentMenuData) {
+        return `
+          <div class="px-5 py-12 text-center flex-grow flex flex-col items-center justify-center">
+            <span class="material-symbols-outlined text-5xl text-outline/50 mb-3">restaurant</span>
+            <h2 class="font-headline-md">No menu preview available</h2>
+            <p class="text-sm text-on-surface-variant/80 mt-1">Please record voice or capture photo first.</p>
+            <button onclick="window.location.hash='#/'" class="mt-6 bg-primary-container text-on-primary-container px-6 py-3 rounded-xl font-bold">Go Back</button>
+          </div>
+        `;
+      }
+
+      const m = state.currentMenuData;
+      const isVeg = m.category === 'veg' || m.category === 'egg';
+      const categoryLabel = m.category === 'veg' ? 'Veg' : m.category === 'egg' ? 'Egg' : 'Non-Veg';
+      const categoryColor = m.category === 'veg' ? 'text-secondary bg-secondary-container/30 border border-secondary/20' 
+                          : m.category === 'egg' ? 'text-amber-700 bg-amber-100 border border-amber-200' 
+                          : 'text-red-700 bg-red-100 border border-red-200';
+      const dotColor = m.category === 'veg' ? 'bg-secondary' : m.category === 'egg' ? 'bg-amber-600' : 'bg-red-600';
+
+      const photoUrl = state.capturedPhoto || recipesDb.find(r => r.dish_name_english.toLowerCase() === m.dish_name_english.toLowerCase())?.image || "https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=600&q=80";
+
+      return `
+        <!-- Header -->
+        <header class="bg-surface flex items-center justify-between px-5 h-16 border-b border-outline/10">
+          <button onclick="window.location.hash='#/'" class="w-10 h-10 flex items-center justify-center text-on-surface hover:bg-surface-container rounded-full">
+            <span class="material-symbols-outlined text-2xl">arrow_back</span>
+          </button>
+          <span class="font-headline-md text-base">Menu Preview & Publish</span>
+          <div class="w-10"></div>
+        </header>
+
+        <!-- Content -->
+        <div class="px-5 pt-5 flex flex-col gap-6 pb-28">
+          
+          <!-- Photo Slot -->
+          <div class="h-44 w-full rounded-2xl overflow-hidden relative shadow-md">
+            <img src="${photoUrl}" alt="${m.dish_name_english}" class="w-full h-full object-cover">
+            <div class="absolute top-3 right-3 flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${categoryColor}">
+              <span class="h-2 w-2 rounded-full ${dotColor}"></span>
+              ${categoryLabel}
+            </div>
+          </div>
+
+          <!-- Dish Names -->
+          <div>
+            <h1 class="font-headline-lg text-primary">${m.dish_name_english}</h1>
+            <h2 class="font-headline-md text-lg text-on-surface-variant font-medium mt-0.5">${m.dish_name_hindi}</h2>
+          </div>
+
+          <!-- Description -->
+          <div class="bg-white p-4 rounded-xl border border-outline/10 shadow-[0_2px_8px_rgba(0,0,0,0.03)]">
+            <h3 class="text-xs font-bold text-on-surface-variant/60 uppercase tracking-wider mb-1">Khane ki jaankari / Description</h3>
+            <p class="font-body-md text-sm text-on-surface font-normal leading-relaxed">${m.description}</p>
+            <p class="font-body-md text-sm text-on-surface-variant font-normal leading-relaxed mt-2 italic">${m.description_hindi}</p>
+          </div>
+
+          <!-- Price & Portion Config -->
+          <div class="grid grid-cols-2 gap-4">
+            
+            <!-- Price Row -->
+            <div class="bg-white p-4 rounded-2xl border border-outline/10 shadow-[0_2px_8px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between text-xs font-bold text-on-surface-variant/60 uppercase tracking-wider mb-1">
+                  <span>Daam / Price</span>
+                  <button onclick="toggleEditPrice()" class="text-primary"><span class="material-symbols-outlined text-base">edit</span></button>
+                </div>
+                <div id="price-view-block" class="flex items-baseline">
+                  <span class="font-price-display text-primary">₹</span>
+                  <span id="price-val" class="font-price-display text-primary ml-0.5">${m.suggested_price_inr}</span>
+                  <span class="text-xs font-medium text-on-surface-variant/75 ml-1">/ plate</span>
+                </div>
+                <div id="price-edit-block" class="hidden mt-1">
+                  <input type="number" id="price-input" value="${m.suggested_price_inr}" onblur="savePrice()" class="w-full h-10 border border-primary-container rounded-lg px-2 font-bold text-lg text-primary focus:outline-none focus:ring-1 focus:ring-primary">
+                </div>
+              </div>
+              <span class="inline-block mt-2 bg-[#ffe8d1] text-on-primary-container text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider self-start">
+                AI Suggested
+              </span>
+            </div>
+
+            <!-- Portions Slot -->
+            <div class="bg-white p-4 rounded-2xl border border-outline/10 shadow-[0_2px_8px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between text-xs font-bold text-on-surface-variant/60 uppercase tracking-wider mb-1">
+                  <span>Portion Size</span>
+                  <span class="material-symbols-outlined text-base text-primary">restaurant</span>
+                </div>
+                <div class="flex items-baseline">
+                  <span class="font-headline-md text-lg text-on-surface">${m.quantity_planned || '1'}</span>
+                  <span class="text-xs font-medium text-on-surface-variant/75 ml-1">Full Plate</span>
+                </div>
+              </div>
+              <p class="text-[10px] text-on-surface-variant/60 font-medium">Quantity planned: ${m.quantity_planned || 'Not specified'}</p>
+            </div>
+
+          </div>
+
+          <!-- Demand Prediction Card -->
+          <div class="bg-[#d2f3c7]/60 p-4 rounded-2xl border border-secondary/10 flex items-start gap-4">
+            <span class="material-symbols-outlined text-secondary text-3xl">local_fire_department</span>
+            <div>
+              <h4 class="font-bold text-sm text-on-secondary-container font-headings leading-tight">Predicted Demand: ~${m.predicted_demand} plates expected today</h4>
+              <p class="text-xs text-on-secondary-container/85 mt-1 font-normal leading-relaxed">${m.demand_reasoning}</p>
+            </div>
+          </div>
+
+          <!-- Tags Row -->
+          <div class="flex flex-col gap-2">
+            <h3 class="text-xs font-bold text-on-surface-variant/60 uppercase tracking-wider">Tags</h3>
+            <div class="flex gap-2 flex-wrap">
+              ${m.tags.map(t => `<span class="bg-surface-container-high text-on-surface-variant text-xs px-3 py-1 rounded-full font-medium capitalize">${t}</span>`).join('')}
+            </div>
+          </div>
+
+          <!-- Action buttons -->
+          <div class="flex flex-col gap-3 mt-4">
+            <button onclick="publishCurrentMenu()" class="w-full h-[60px] bg-primary-container text-on-primary-container rounded-2xl flex items-center justify-center gap-2 font-headline-md text-base shadow-[0_8px_20px_rgba(255,153,51,0.25)] hover:opacity-90 active:scale-[0.98] transition-all">
+              <span class="material-symbols-outlined text-xl">publish</span>
+              Menu Publish Karo / Publish Menu
+            </button>
+            
+            <a href="#/" class="text-center font-bold text-sm text-primary hover:underline py-2">
+              Wapas Jaao / Go Back
+            </a>
+          </div>
+
+        </div>
+      `;
+    }
+
+    function toggleEditPrice() {
+      document.getElementById('price-view-block').classList.add('hidden');
+      document.getElementById('price-edit-block').classList.remove('hidden');
+      const input = document.getElementById('price-input');
+      input.focus();
+      input.select();
+    }
+
+    function savePrice() {
+      const input = document.getElementById('price-input');
+      const val = parseInt(input.value, 10);
+      if (val && val > 0) {
+        state.currentMenuData.suggested_price_inr = val;
+      }
+      document.getElementById('price-view-block').classList.remove('hidden');
+      document.getElementById('price-edit-block').classList.add('hidden');
+      render();
+    }
+
+    // SCREEN 3 - CAPTURE FOOD PHOTO
+    function renderCapturePhotoScreen() {
+      return `
+        <!-- Full-screen camera screen inside mobile viewport -->
+        <div class="relative bg-black text-white w-full h-[calc(100vh-80px)] flex flex-col justify-between select-none">
+          
+          <!-- Top Camera Control Bar -->
+          <div class="z-10 flex items-center justify-between p-4 bg-gradient-to-b from-black/80 to-transparent">
+            <button onclick="window.location.hash='#/'" class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center text-white hover:bg-white/30 transition-colors">
+              <span class="material-symbols-outlined text-2xl">close</span>
+            </button>
+            <span class="font-headline-md text-sm font-bold tracking-widest text-primary-container">SCANNER</span>
+            <button class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center text-white">
+              <span class="material-symbols-outlined text-2xl">flash_on</span>
+            </button>
+          </div>
+
+          <!-- Video Camera Stream Container -->
+          <div class="absolute inset-0 z-0 flex items-center justify-center bg-zinc-950 overflow-hidden">
+            
+            <!-- Video feed -->
+            <div id="camera-stream-wrapper" class="w-full h-full relative flex items-center justify-center">
+              <video id="camera-viewfinder" autoplay playsinline class="w-full h-full object-cover"></video>
+              
+              <!-- Focus Reticle Layer overlay -->
+              <div class="absolute inset-0 pointer-events-none flex items-center justify-center">
+                <div class="w-64 h-64 border-2 border-primary-container rounded-3xl relative flex flex-col items-center justify-center bg-white/5 backdrop-blur-[0.5px]">
+                  <span class="text-white text-base font-bold bg-black/60 px-4 py-1.5 rounded-full select-none">
+                    Khane ki photo lijiye
+                  </span>
+                  
+                  <!-- Corner brackets -->
+                  <div class="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-primary rounded-tl-2xl"></div>
+                  <div class="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-primary rounded-tr-2xl"></div>
+                  <div class="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-primary rounded-bl-2xl"></div>
+                  <div class="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-primary rounded-br-2xl"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Image preview confirm container (hidden initially) -->
+            <div id="photo-confirm-wrapper" class="hidden w-full h-full relative flex flex-col items-center justify-center bg-black">
+              <img id="photo-preview-img" src="" class="w-full h-full object-contain">
+            </div>
+
+            <!-- Fallback Input File Area if camera fails -->
+            <div id="gallery-fallback-wrapper" class="hidden p-6 text-center text-zinc-300 z-10 flex flex-col items-center gap-4 bg-zinc-900 rounded-3xl mx-5 border border-white/10 shadow-lg">
+              <span class="material-symbols-outlined text-5xl text-primary-container">broken_image</span>
+              <h3 class="font-headline-md text-base">Camera Not Connected</h3>
+              <p class="text-xs text-zinc-400 font-normal">Please upload a photo of the dish from your device's photo gallery.</p>
+              
+              <label class="bg-primary-container text-on-primary-container h-12 px-6 rounded-xl font-bold flex items-center justify-center gap-2 cursor-pointer shadow-md hover:opacity-90">
+                <span class="material-symbols-outlined">photo_library</span>
+                Gallery se photo chunein
+                <input type="file" accept="image/*" class="hidden" onchange="handleGalleryUpload(this)">
+              </label>
+            </div>
+
+          </div>
+
+          <!-- Bottom Control Panel Overlay -->
+          <div class="z-10 bg-gradient-to-t from-black/95 via-black/80 to-transparent pt-8 pb-6 px-6 flex flex-col items-center">
+            
+            <!-- Scan Tag -->
+            <span class="text-[11px] font-bold text-white/50 tracking-widest uppercase mb-4 block">
+              ALIMENTARY AI SCAN ACTIVE
+            </span>
+
+            <!-- Bottom trigger rows -->
+            <div class="w-full flex items-center justify-between gap-4">
+              
+              <!-- Gallery Trigger shortcut -->
+              <label class="w-14 h-14 rounded-full bg-white/10 border border-white/20 flex flex-col items-center justify-center text-white cursor-pointer hover:bg-white/20 transition-colors">
+                <span class="material-symbols-outlined text-2xl">photo_library</span>
+                <span class="text-[8px] font-bold opacity-60">GALLERY</span>
+                <input type="file" accept="image/*" class="hidden" onchange="handleGalleryUpload(this)">
+              </label>
+
+              <!-- Main capture or Confirm Action -->
+              <div id="action-trigger-box">
+                <!-- If video showing -->
+                <button onclick="capturePhoto()" class="w-20 h-20 rounded-full border-4 border-white flex items-center justify-center p-1 bg-white/20 active:scale-95 transition-all">
+                  <div class="w-full h-full rounded-full bg-white shadow-inner"></div>
+                </button>
+              </div>
+
+              <!-- Switch Camera or Retry Action -->
+              <div id="secondary-action-box">
+                <button class="w-14 h-14 rounded-full bg-white/10 border border-white/20 flex flex-col items-center justify-center text-white">
+                  <span class="material-symbols-outlined text-2xl">switch_camera</span>
+                  <span class="text-[8px] font-bold opacity-60">FLIP</span>
+                </button>
+              </div>
+
+            </div>
+
+            <!-- Confirm Flow Buttons (Shows after photo captured) -->
+            <div id="photo-confirm-buttons" class="hidden w-full flex flex-col items-center gap-3.5 mt-2">
+              <button onclick="useCapturedPhoto()" class="w-full h-[60px] bg-primary-container text-on-primary-container rounded-xl flex items-center justify-center gap-2 font-headline-md text-base shadow-lg hover:opacity-90">
+                <span class="material-symbols-outlined text-lg">check_circle</span>
+                Use This Photo
+              </button>
+              <button onclick="retryPhoto()" class="text-sm font-bold text-primary-container hover:underline py-1">
+                Dobara Lo / Take Again
+              </button>
+            </div>
+
+          </div>
+
+        </div>
+      `;
+    }
+
+    // Dynamic adjustment of control panel after capture
+    function showCapturePreview() {
+      // Modify control boxes inside DOM
+      document.getElementById('action-trigger-box').classList.add('hidden');
+      document.getElementById('secondary-action-box').classList.add('hidden');
+      document.getElementById('photo-confirm-buttons').classList.remove('hidden');
+    }
+
+    // Capture hook overriding internal state
+    const originalCapturePhoto = capturePhoto;
+    capturePhoto = function() {
+      originalCapturePhoto();
+      setTimeout(showCapturePreview, 150);
+    }
+
+    // SCREEN 4 - RECIPE LIBRARY
+    function renderRecipesScreen() {
+      // Filter list
+      let filteredRecipes = recipesDb;
+      
+      // Filter by tag/type
+      if (state.recipeFilter !== 'All Recipes') {
+        filteredRecipes = filteredRecipes.filter(r => r.tags.includes(state.recipeFilter));
+      }
+
+      // Filter by search query
+      if (state.recipeSearchQuery) {
+        const query = state.recipeSearchQuery.toLowerCase();
+        filteredRecipes = filteredRecipes.filter(r => 
+          r.dish_name_english.toLowerCase().includes(query) || 
+          r.dish_name_hindi.includes(query) ||
+          r.tags.some(t => t.toLowerCase().includes(query))
+        );
+      }
+
+      const filters = ['All Recipes', 'Main Course', 'Breakfast', 'Desserts'];
+
+      return `
+        <!-- Sticky Header -->
+        <header class="bg-surface flex items-center justify-between px-5 h-16 border-b border-outline/10 sticky top-0 left-0 right-0 z-40">
+          <span class="font-headline-md text-lg text-on-surface">Aapki Recipe Library <span class="text-xs text-on-surface-variant block font-normal leading-none">Your Recipe Collections</span></span>
+          <div class="w-9 h-9 rounded-full overflow-hidden border border-primary/20">
+            <img src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=100&q=80" alt="Vendor Avatar" class="w-full h-full object-cover">
+          </div>
+        </header>
+
+        <!-- Content Area -->
+        <div class="px-5 pt-5 flex flex-col gap-6">
+          
+          <!-- Search Bar -->
+          <div class="relative flex items-center">
+            <span class="material-symbols-outlined text-on-surface-variant absolute left-4">search</span>
+            <input type="text" value="${state.recipeSearchQuery}" oninput="searchRecipes(this.value)" placeholder="Search recipes, ingredients..." 
+              class="w-full h-[60px] pl-12 pr-4 bg-white border border-outline/15 rounded-2xl focus:outline-none focus:ring-2 focus:ring-primary-container font-body-md text-sm text-on-surface shadow-sm">
+          </div>
+
+          <!-- Horizontal filter chips -->
+          <div class="flex gap-2.5 overflow-x-auto no-scrollbar pb-1 px-1">
+            ${filters.map(f => {
+              const activeClass = state.recipeFilter === f 
+                ? 'bg-primary text-white font-bold border-primary shadow-[0_4px_10px_rgba(143,78,0,0.25)]' 
+                : 'bg-white text-on-surface-variant border-outline/15 hover:bg-surface-container-high font-medium';
+              return `<button onclick="setRecipeFilter('${f}')" class="flex-shrink-0 px-5 py-2.5 rounded-full border text-sm transition-all duration-200 select-none ${activeClass}">${f}</button>`;
+            }).join('')}
+          </div>
+
+          <!-- Recipe List Grid -->
+          <div class="grid grid-cols-2 gap-4 pb-8">
+            ${filteredRecipes.map(r => `
+              <div class="bg-white rounded-2xl overflow-hidden border border-outline/10 shadow-[0_4px_12px_rgba(0,0,0,0.04)] flex flex-col justify-between">
+                <div>
+                  <div class="aspect-square w-full bg-surface-container relative">
+                    <img src="${r.image}" alt="${r.dish_name_english}" class="w-full h-full object-cover">
+                    <span class="absolute top-2 left-2 ${r.category === 'veg' ? 'bg-secondary' : 'bg-red-600'} text-white text-[9px] font-bold px-2 py-0.5 rounded-md uppercase">
+                      ${r.category}
+                    </span>
+                  </div>
+                  <div class="p-3">
+                    <h3 class="font-bold text-sm text-on-surface truncate leading-tight">${r.dish_name_english}</h3>
+                    <p class="text-[11px] text-on-surface-variant/70 font-semibold mt-0.5">${r.dish_name_hindi}</p>
+                    
+                    <div class="flex items-center gap-1 mt-2 text-[10px] text-on-surface-variant/80 font-bold bg-surface-container/60 px-2 py-1 rounded-md self-start w-fit">
+                      <span class="material-symbols-outlined text-[12px]">schedule</span>
+                      ${r.cook_time}
+                    </div>
+                  </div>
+                </div>
+                <div class="p-3 pt-0">
+                  <button onclick="addRecipeToMenu('${r.id}')" class="w-full h-[38px] bg-primary-container/20 text-on-primary-container border border-primary-container/30 hover:bg-primary-container/40 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 select-none">
+                    <span class="material-symbols-outlined text-sm">add_circle</span>
+                    Menu Mein Add Karo
+                  </button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+        </div>
+
+        <!-- Floating Action Button (FAB) -->
+        <button onclick="addNewRecipeModal()" class="fixed bottom-24 right-6 bg-primary text-white rounded-full w-16 h-16 flex items-center justify-center shadow-[0_8px_24px_rgba(143,78,0,0.4)] hover:scale-105 active:scale-95 transition-all z-40">
+          <span class="material-symbols-outlined text-3xl">add</span>
+        </button>
+      `;
+    }
+
+    function searchRecipes(val) {
+      state.recipeSearchQuery = val;
+      // Re-render only grid
+      render();
+    }
+
+    function setRecipeFilter(filter) {
+      state.recipeFilter = filter;
+      render();
+    }
+
+    function addRecipeToMenu(id) {
+      const rec = recipesDb.find(r => r.id === id);
+      if (rec) {
+        state.currentMenuData = {
+          dish_name_hindi: rec.dish_name_hindi,
+          dish_name_english: rec.dish_name_english,
+          description: rec.description,
+          description_hindi: rec.description_hindi,
+          category: rec.category,
+          suggested_price_inr: rec.suggested_price_inr,
+          price_reasoning: rec.price_reasoning,
+          quantity_planned: rec.quantity_planned || 10,
+          predicted_demand: rec.predicted_demand,
+          demand_reasoning: rec.demand_reasoning,
+          tags: rec.tags
+        };
+        state.capturedPhoto = rec.image; // Use preset image
+        window.location.hash = '#/menu-preview';
+      }
+    }
+
+    function addNewRecipeModal() {
+      const name = prompt("Enter Recipe Name in English:");
+      if (!name) return;
+      const nameHindi = prompt("Enter Recipe Name in Hindi script:");
+      const desc = prompt("Enter appetizing description (2 lines):");
+      
+      const newRec = {
+        id: 'rec-' + Date.now(),
+        dish_name_english: name,
+        dish_name_hindi: nameHindi || name,
+        cook_time: '20 mins',
+        category: 'veg',
+        description: desc || 'Delicious homemade recipe prepared freshly for you.',
+        description_hindi: 'घर जैसा शुद्ध और स्वादिष्ट भोजन।',
+        suggested_price_inr: 80,
+        price_reasoning: 'Standard local rate',
+        predicted_demand: 20,
+        demand_reasoning: 'Good expected demand.',
+        tags: ['Lunch', 'Veg'],
+        image: 'https://images.unsplash.com/photo-1546833999-b9f581a1996d?auto=format&fit=crop&w=300&q=80'
+      };
+      recipesDb.push(newRec);
+      render();
+    }
+
+    // SCREEN 5 - ORDER MANAGEMENT
+    function renderOrdersScreen() {
+      // Filter orders by active tab
+      const filteredOrders = state.orders.filter(o => o.status === state.activeTab);
+      
+      const tabs = ['Pending', 'Preparing', 'Delivered'];
+
+      return `
+        <!-- Header -->
+        <header class="bg-surface border-b border-outline/10 px-5 pt-5 pb-3 sticky top-0 left-0 right-0 z-40 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <span class="font-headline-md text-lg text-on-surface">Aaj ke Orders <span class="text-xs text-on-surface-variant block font-normal leading-none mt-1">Manage kitchen flows & deliver on-time</span></span>
+            <div class="w-9 h-9 rounded-full overflow-hidden border border-primary/20">
+              <img src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=100&q=80" alt="Vendor Avatar" class="w-full h-full object-cover">
+            </div>
+          </div>
+
+          <!-- Tabs bar (Pill Style) -->
+          <div class="flex bg-surface-container p-1 rounded-xl w-full border border-outline/5">
+            ${tabs.map(t => {
+              const activeClass = state.activeTab === t 
+                ? 'bg-primary-container text-on-primary-container font-extrabold shadow-sm' 
+                : 'text-on-surface-variant hover:text-on-surface font-semibold';
+              return `<button onclick="setOrderTab('${t}')" class="flex-1 text-center py-2 text-xs rounded-lg select-none transition-all duration-200 ${activeClass}">${t}</button>`;
+            }).join('')}
+          </div>
+        </header>
+
+        <!-- Orders list container -->
+        <div class="px-5 pt-5 flex flex-col gap-6">
+          
+          ${filteredOrders.length === 0 ? `
+            <div class="py-16 text-center text-on-surface-variant/50 font-body-md">
+              <span class="material-symbols-outlined text-4xl mb-2">assignment_turned_in</span>
+              <p>Iss segment mein koi orders nahi hain.</p>
+              <span class="text-xs">No orders in this stage.</span>
+            </div>
+          ` : filteredOrders.map(order => {
+            const timeDiff = Math.round((Date.now() - new Date(order.ordered_at)) / (60 * 1000));
+            const buttonText = order.status === 'Pending' ? 'Taiyaar Ho Gaya' : 'Deliver Mark Karo';
+            const buttonIcon = order.status === 'Pending' ? 'check_circle' : 'local_shipping';
+            const categoryBadge = order.category === 'veg' ? 'text-secondary bg-secondary-container/30 border border-secondary/20' 
+                                : 'text-red-700 bg-red-100 border border-red-200';
+
+            return `
+              <div class="bg-white rounded-2xl p-4 border border-outline/10 shadow-[0_4px_12px_rgba(0,0,0,0.04)] flex flex-col gap-4">
+                
+                <!-- Card Header -->
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-tertiary tracking-wider font-headings uppercase">${order.id}</span>
+                  <div class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${categoryBadge}">
+                    <span class="h-1.5 w-1.5 rounded-full ${order.category === 'veg' ? 'bg-secondary' : 'bg-red-600'}"></span>
+                    ${order.category === 'veg' ? 'Veg' : 'Non-Veg'}
+                  </div>
+                </div>
+
+                <!-- Customer Name -->
+                <div>
+                  <h3 class="font-headline-md text-base text-on-surface leading-tight">${order.customer_name}</h3>
+                </div>
+
+                <!-- Food Detail Card -->
+                <div class="bg-surface-container p-3 rounded-xl flex items-center gap-4">
+                  <img src="${order.image}" alt="${order.dish_name}" class="w-14 h-14 object-cover rounded-lg">
+                  <div>
+                    <h4 class="font-bold text-sm text-primary leading-snug">${order.dish_name}</h4>
+                    <p class="text-xs text-on-surface-variant/80 font-medium">${order.dish_name_hindi}</p>
+                    <p class="text-xs text-on-surface font-extrabold mt-1">Quantity: ${order.quantity} ${order.quantity_unit}</p>
+                  </div>
+                </div>
+
+                <!-- Order Time details -->
+                <div class="flex items-center gap-1.5 text-xs text-on-surface-variant/70 font-semibold">
+                  <span class="material-symbols-outlined text-sm">schedule</span>
+                  Ordered ${timeDiff > 0 ? timeDiff : 1} mins ago
+                </div>
+
+                <!-- Action Button -->
+                ${order.status !== 'Delivered' ? `
+                  <button onclick="markOrderReady('${order.id}')" class="w-full h-12 bg-primary-container text-on-primary-container rounded-xl flex items-center justify-center gap-2 font-bold text-xs select-none hover:opacity-90 active:scale-[0.99] transition-all">
+                    <span class="material-symbols-outlined text-base">${buttonIcon}</span>
+                    ${buttonText}
+                  </button>
+                ` : `
+                  <div class="w-full h-12 bg-secondary/10 text-secondary border border-secondary/20 rounded-xl flex items-center justify-center gap-1.5 text-xs font-bold select-none">
+                    <span class="material-symbols-outlined text-base">verified</span>
+                    Delivered Successfully
+                  </div>
+                `}
+
+              </div>
+            `;
+          }).join('')}
+
+        </div>
+      `;
+    }
+
+    function setOrderTab(tab) {
+      state.activeTab = tab;
+      render();
+    }
+
+    // SCREEN 6 - PUBLISH CONFIRMATION
+    function renderPublishedScreen() {
+      // Find latest menu or use mock default
+      const latestMenu = state.menus[0] || {
+        dish_name_hindi: "पनीर बटर मसाला",
+        dish_name_english: "Paneer Butter Masala Thali",
+        rating: 4.8,
+        orders_count: 120,
+        suggested_price_inr: 249,
+        delivery_time: "30-45 mins",
+        image: "https://images.unsplash.com/photo-1631452180519-c014fe946bc7?auto=format&fit=crop&w=150&q=80"
+      };
+
+      return `
+        <!-- Content Area -->
+        <div class="px-5 pt-10 flex-grow flex flex-col justify-center items-center text-center gap-6">
+          
+          <!-- Success Ring Animation -->
+          <div class="relative w-28 h-28 flex items-center justify-center rounded-full bg-[#d2f3c7]/50 ring-[12px] ring-[#d2f3c7]/20">
+            <span class="material-symbols-outlined text-secondary text-5xl font-extrabold animate-bounce">check</span>
+          </div>
+
+          <!-- Header Titles -->
+          <div>
+            <h1 class="font-headline-lg text-secondary">Menu Publish Ho Gaya! 🎉</h1>
+            <p class="text-sm text-on-surface-variant font-medium mt-1.5">Aapka menu MealOBox par live hai</p>
+          </div>
+
+          <!-- Summary Card -->
+          <div class="w-full bg-white rounded-2xl border border-outline/10 shadow-[0_8px_24px_rgba(0,0,0,0.05)] p-4 flex flex-col gap-4">
+            
+            <div class="flex items-center gap-4">
+              <img src="${latestMenu.image}" alt="${latestMenu.dish_name_english}" class="w-16 h-16 object-cover rounded-xl shadow-sm">
+              <div class="text-left">
+                <span class="text-[9px] font-bold tracking-wider text-secondary bg-secondary-container/20 border border-secondary/15 px-2 py-0.5 rounded-full uppercase">
+                  VEG
+                </span>
+                <h3 class="font-bold text-base text-on-surface mt-1 leading-tight">${latestMenu.dish_name_english}</h3>
+                <span class="text-xs text-on-surface-variant/75 font-semibold block">${latestMenu.dish_name_hindi}</span>
+                <span class="text-[11px] text-amber-500 font-bold flex items-center mt-1">
+                  ${latestMenu.rating || '4.8'} ★ <span class="text-on-surface-variant/60 font-semibold ml-1">(${latestMenu.orders_count || '120'}+ Orders)</span>
+                </span>
+              </div>
+            </div>
+
+            <hr class="border-outline/10">
+
+            <!-- Price Detail row -->
+            <div class="grid grid-cols-2 text-left">
+              <div>
+                <span class="text-[10px] font-bold text-on-surface-variant/50 uppercase tracking-wider block">PRICE</span>
+                <span class="font-headline-md text-lg text-primary">₹${latestMenu.suggested_price_inr}</span>
+              </div>
+              <div class="border-l border-outline/10 pl-4">
+                <span class="text-[10px] font-bold text-on-surface-variant/50 uppercase tracking-wider block">DELIVERY</span>
+                <span class="font-headline-md text-sm text-on-surface flex items-center gap-1 mt-0.5">
+                  <span class="material-symbols-outlined text-base text-primary">schedule</span>
+                  ${latestMenu.delivery_time}
+                </span>
+              </div>
+            </div>
+
+            <!-- Active Status pill -->
+            <div class="bg-secondary/10 border border-secondary/20 rounded-xl py-2.5 px-4 flex items-center justify-between text-xs font-bold text-secondary">
+              <span>Status: Live & Active</span>
+              <span class="h-2.5 w-2.5 bg-secondary rounded-full animate-pulse"></span>
+            </div>
+
+          </div>
+
+          <!-- Buttons -->
+          <div class="w-full flex flex-col gap-3 mt-4">
+            <button onclick="window.location.hash='#/'" class="w-full h-[60px] bg-primary-container text-on-primary-container rounded-xl flex items-center justify-center gap-2 font-headline-md text-base hover:opacity-90 active:scale-[0.98] shadow-md transition-all">
+              <span class="material-symbols-outlined">add_circle</span>
+              Naya Menu Banao / Create New Menu
+            </button>
+            
+            <a href="#/" class="text-center font-bold text-sm text-primary hover:underline py-1">
+              Home Par Jayein / Back to Home
+            </a>
+
+            <button onclick="navigator.share ? navigator.share({title: 'MealOBox Menu', text: 'Checkout my new dish!', url: window.location.origin}) : alert('Link copied to clipboard!')" class="text-xs font-bold text-on-surface-variant/70 tracking-wide mt-3 hover:text-primary transition-colors flex items-center justify-center gap-1.5">
+              <span class="material-symbols-outlined text-sm">share</span>
+              Share Menu With Friends
+            </button>
+          </div>
+
+        </div>
+      `;
+    }
+
+    // PROFILE SCREEN (statistic details for premium app feel)
+    function renderProfileScreen() {
+      return `
+        <!-- Sticky Header -->
+        <header class="bg-surface flex items-center justify-between px-5 h-16 border-b border-outline/10 sticky top-0 left-0 right-0 z-40">
+          <span class="font-headline-md text-lg text-on-surface">Kitchen Profile <span class="text-xs text-on-surface-variant block font-normal leading-none mt-1">Vendor details & stats</span></span>
+        </header>
+
+        <!-- Content Area -->
+        <div class="px-5 pt-6 flex flex-col gap-6 pb-8">
+          
+          <!-- Profile Card -->
+          <div class="bg-white rounded-3xl p-5 border border-outline/10 shadow-[0_4px_12px_rgba(0,0,0,0.03)] flex flex-col items-center text-center relative overflow-hidden">
+            <div class="w-24 h-24 rounded-full overflow-hidden border-4 border-primary-container shadow-md">
+              <img src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80" alt="Vendor Picture" class="w-full h-full object-cover">
+            </div>
+            
+            <h2 class="font-headline-md text-primary mt-3">${state.vendorName}'s Kitchen</h2>
+            <p class="text-xs text-on-surface-variant/85 font-semibold mt-0.5">Tiffin Service Provider | ID: #TFN-9982</p>
+            <p class="text-xs text-on-surface-variant/60 italic mt-1.5 font-medium">"Ghar ka khana, ghar jaisa swad."</p>
+
+            <div class="grid grid-cols-3 w-full border-t border-outline/10 mt-6 pt-5 gap-2">
+              <div>
+                <span class="text-[10px] font-bold text-on-surface-variant/50 uppercase block">RATING</span>
+                <span class="font-headline-md text-base text-amber-500">4.9 ★</span>
+              </div>
+              <div class="border-x border-outline/10">
+                <span class="text-[10px] font-bold text-on-surface-variant/50 uppercase block">DELIVERIES</span>
+                <span class="font-headline-md text-base text-primary">820+</span>
+              </div>
+              <div>
+                <span class="text-[10px] font-bold text-on-surface-variant/50 uppercase block">STATUS</span>
+                <span class="font-headline-md text-xs text-secondary mt-1 block font-bold uppercase tracking-wider">ACTIVE</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Statistics -->
+          <div class="flex flex-col gap-3">
+            <h3 class="font-headline-md text-base text-on-surface">Kitchen Statistics</h3>
+            
+            <div class="grid grid-cols-2 gap-4">
+              <div class="bg-[#d2f3c7]/40 border border-secondary/10 p-4 rounded-2xl">
+                <span class="material-symbols-outlined text-secondary text-2xl">check_box</span>
+                <span class="block text-2xl font-black text-on-surface mt-2">${state.orders.length}</span>
+                <span class="text-xs font-bold text-on-surface-variant/70">Orders Today</span>
+              </div>
+              <div class="bg-[#ffe8d1] border border-primary/10 p-4 rounded-2xl">
+                <span class="material-symbols-outlined text-primary text-2xl">menu_book</span>
+                <span class="block text-2xl font-black text-on-surface mt-2">${recipesDb.length}</span>
+                <span class="text-xs font-bold text-on-surface-variant/70">Active Recipes</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Location Info -->
+          <div class="bg-white rounded-2xl p-4 border border-outline/10 shadow-sm flex items-center gap-3">
+            <span class="material-symbols-outlined text-primary text-2xl">location_on</span>
+            <div>
+              <h4 class="font-bold text-sm text-on-surface">Indore Outlet</h4>
+              <p class="text-xs text-on-surface-variant">LIG Colony, Indore, Madhya Pradesh - 452001</p>
+            </div>
+          </div>
+
+          <!-- App Settings Mock -->
+          <div class="bg-white rounded-2xl border border-outline/10 overflow-hidden shadow-sm">
+            <div class="p-4 border-b border-outline/10 flex items-center justify-between hover:bg-surface-container/30 cursor-pointer">
+              <span class="text-xs font-bold text-on-surface flex items-center gap-2">
+                <span class="material-symbols-outlined text-base">notifications</span>
+                Order Notifications
+              </span>
+              <span class="material-symbols-outlined text-secondary">toggle_on</span>
+            </div>
+            <div class="p-4 border-b border-outline/10 flex items-center justify-between hover:bg-surface-container/30 cursor-pointer">
+              <span class="text-xs font-bold text-on-surface flex items-center gap-2">
+                <span class="material-symbols-outlined text-base">language</span>
+                Bilingual Mode (Hindi + English)
+              </span>
+              <span class="material-symbols-outlined text-secondary">toggle_on</span>
+            </div>
+            <div class="p-4 flex items-center justify-between hover:bg-surface-container/30 cursor-pointer" onclick="alert('RasoiAI v1.0.0 - Advanced Agentic Coding Day 2026')">
+              <span class="text-xs font-bold text-on-surface flex items-center gap-2">
+                <span class="material-symbols-outlined text-base">info</span>
+                About Application
+              </span>
+              <span class="material-symbols-outlined text-on-surface-variant">chevron_right</span>
+            </div>
+          </div>
+
+        </div>
+      `;
+    }
+
+    // STICKY BOTTOM NAVIGATION
+    function renderBottomNav() {
+      const homeActive = ['home', 'menu-preview', 'capture-photo', 'published'].includes(state.currentView);
+      const ordersActive = state.currentView === 'orders';
+      const recipesActive = state.currentView === 'recipes';
+      const profileActive = state.currentView === 'profile';
+
+      const homeColor = homeActive ? 'text-primary' : 'text-on-surface-variant/65';
+      const ordersColor = ordersActive ? 'text-primary' : 'text-on-surface-variant/65';
+      const recipesColor = recipesActive ? 'text-primary' : 'text-on-surface-variant/65';
+      const profileColor = profileActive ? 'text-primary' : 'text-on-surface-variant/65';
+
+      return `
+        <nav class="fixed bottom-0 left-0 right-0 z-50 bg-surface/95 backdrop-blur-md border-t border-outline/10 h-20 max-w-[430px] mx-auto flex items-center justify-around px-4 shadow-[0_-4px_16px_rgba(0,0,0,0.03)]">
+          
+          <!-- Home -->
+          <a href="#/" class="flex flex-col items-center justify-center w-16 h-14 ${homeColor} transition-transform hover:scale-105 select-none">
+            <span class="material-symbols-outlined text-2xl ${homeActive ? 'font-bold' : ''}">mic</span>
+            <span class="text-[10px] font-bold tracking-wide mt-1">Home</span>
+          </a>
+
+          <!-- Recipes -->
+          <a href="#/recipes" class="flex flex-col items-center justify-center w-16 h-14 ${recipesColor} transition-transform hover:scale-105 select-none">
+            <span class="material-symbols-outlined text-2xl ${recipesActive ? 'font-bold' : ''}">menu_book</span>
+            <span class="text-[10px] font-bold tracking-wide mt-1">Recipes</span>
+          </a>
+
+          <!-- Orders -->
+          <a href="#/orders" class="flex flex-col items-center justify-center w-16 h-14 ${ordersColor} transition-transform hover:scale-105 select-none">
+            <span class="material-symbols-outlined text-2xl ${ordersActive ? 'font-bold' : ''}">list_alt</span>
+            <span class="text-[10px] font-bold tracking-wide mt-1">Orders</span>
+          </a>
+
+          <!-- Profile -->
+          <a href="#/profile" class="flex flex-col items-center justify-center w-16 h-14 ${profileColor} transition-transform hover:scale-105 select-none">
+            <span class="material-symbols-outlined text-2xl ${profileActive ? 'font-bold' : ''}">account_circle</span>
+            <span class="text-[10px] font-bold tracking-wide mt-1">Profile</span>
+          </a>
+
+        </nav>
+      `;
+    }
+  </script>
+</body>
+</html>
